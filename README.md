@@ -1,14 +1,9 @@
-# Generative Retrieval
+# Тесты
 
-## Структура
 
-Пока это каркас. Папки предназначены для следующих частей проекта:
+```bash
+python3 -m venv .venv
+PIP_CACHE_DIR="$PWD/.cache/pip" .venv/bin/python -m pip install -e . pytest
 
-```text
-src/gen_retrieval/
-├── data/             чтение и подготовка корпуса, запросов и qrels
-├── embeddings/       получение и сохранение векторов документов и запросов
-├── retrieval/        BM25, exact dense и ANN-поиск
-│   └── tiger/        модель, обучение и поиск «запрос → SID документа»
-└── tokenization/     построение SID через RQ-KMeans и RQ-VAE
+.venv/bin/python -m pytest -q
 ```

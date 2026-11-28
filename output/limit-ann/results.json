@@ -1,0 +1,149 @@
+{
+  "documents": 50000,
+  "queries": 1000,
+  "dataset_sha256": {
+    "corpus.jsonl": "10209a6916e029c199676caec3349cb925e2a74451161899c30c36e1b9032f82",
+    "queries.jsonl": "1ead4c54487728173aa1433778a2ab0f4cf1cf8aeeedb886c05238b32d818594",
+    "qrels.jsonl": "a4f9b25b694623c240c6499fb8d8a4896355db9c840f29bd14580d0d4100ea89"
+  },
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "model_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "dimension": 384,
+  "encoding_seconds": null,
+  "ivf_build_seconds": 1.199293249999755,
+  "clusters": 128,
+  "iterations": 12,
+  "seed": 42,
+  "timing_repeats": 3,
+  "search_batch_size": 1,
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "numpy": "2.5.4",
+  "blas_threads_env": {
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1"
+  },
+  "sentence_transformers": "6.3.0",
+  "torch": "2.15.0",
+  "paper_recall_pct": {
+    "BM25": {
+      "2": 85.7,
+      "10": 90.4,
+      "100": 93.6
+    },
+    "GTE-ModernColBERT": {
+      "2": 23.1,
+      "10": 34.6,
+      "100": 54.8
+    },
+    "Promptriever 8B (4096d)": {
+      "2": 3.0,
+      "10": 6.8,
+      "100": 18.9
+    }
+  },
+  "methods": [
+    {
+      "method": "Exact MiniLM",
+      "nprobe": null,
+      "recall_pct": {
+        "2": 0.1,
+        "10": 0.6,
+        "100": 2.85
+      },
+      "neighbor_recall_pct": {
+        "2": 100.0,
+        "10": 100.0,
+        "100": 100.0
+      },
+      "median_ms": 1.0895835002884269,
+      "p95_ms": 1.2782961519405944,
+      "mean_candidates": 50000
+    },
+    {
+      "method": "IVF MiniLM (nprobe=1)",
+      "nprobe": 1,
+      "recall_pct": {
+        "2": 0.0,
+        "10": 0.0,
+        "100": 0.4
+      },
+      "neighbor_recall_pct": {
+        "2": 15.75,
+        "10": 14.899999999999999,
+        "100": 11.603000000000002
+      },
+      "median_ms": 0.028457998269004747,
+      "p95_ms": 0.03842115147563161,
+      "mean_candidates": 408.232
+    },
+    {
+      "method": "IVF MiniLM (nprobe=4)",
+      "nprobe": 4,
+      "recall_pct": {
+        "2": 0.15,
+        "10": 0.35000000000000003,
+        "100": 0.8999999999999999
+      },
+      "neighbor_recall_pct": {
+        "2": 37.9,
+        "10": 36.809999999999995,
+        "100": 30.616
+      },
+      "median_ms": 0.06441650111810304,
+      "p95_ms": 0.08075000005192123,
+      "mean_candidates": 1630.236
+    },
+    {
+      "method": "IVF MiniLM (nprobe=16)",
+      "nprobe": 16,
+      "recall_pct": {
+        "2": 0.15,
+        "10": 0.5,
+        "100": 2.15
+      },
+      "neighbor_recall_pct": {
+        "2": 68.65,
+        "10": 67.35,
+        "100": 61.424
+      },
+      "median_ms": 0.1989169977605343,
+      "p95_ms": 0.24158299856935628,
+      "mean_candidates": 6418.156
+    },
+    {
+      "method": "IVF MiniLM (nprobe=32)",
+      "nprobe": 32,
+      "recall_pct": {
+        "2": 0.15,
+        "10": 0.5499999999999999,
+        "100": 2.45
+      },
+      "neighbor_recall_pct": {
+        "2": 82.89999999999999,
+        "10": 82.48,
+        "100": 78.211
+      },
+      "median_ms": 0.38999950083962176,
+      "p95_ms": 0.45775829676131247,
+      "mean_candidates": 12638.959
+    },
+    {
+      "method": "IVF MiniLM (nprobe=64)",
+      "nprobe": 64,
+      "recall_pct": {
+        "2": 0.1,
+        "10": 0.6,
+        "100": 2.65
+      },
+      "neighbor_recall_pct": {
+        "2": 94.39999999999999,
+        "10": 94.16,
+        "100": 92.805
+      },
+      "median_ms": 0.7706880005571293,
+      "p95_ms": 0.8824794500469576,
+      "mean_candidates": 24964.105
+    }
+  ]
+}
