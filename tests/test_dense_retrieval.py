@@ -1,5 +1,3 @@
-"""Check IVF candidate selection and the two kinds of recall."""
-
 import numpy as np
 import pytest
 

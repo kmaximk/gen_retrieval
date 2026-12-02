@@ -1,0 +1,71 @@
+{
+  "documents": 50000,
+  "queries": 1000,
+  "dense_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "dense_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "token_model": "answerdotai/answerai-colbert-small-v1",
+  "token_revision": "934fa8bb4ce2284f4c2baa232d81aca4d076fa5e",
+  "clusters": 128,
+  "nprobe": 64,
+  "seed": 42,
+  "ivf_build_seconds": 1.4063348339986987,
+  "ann_search_depth": 1000,
+  "ann_search_ms": {
+    "p50": 0.9822079991863575,
+    "p95": 1.1366648977855216
+  },
+  "mean_documents_scored_by_ann": 24964.105,
+  "timing_scope": "single query, cached vectors; encoding excluded",
+  "pools": [
+    {
+      "depth": 100,
+      "mean_candidates": 100,
+      "candidate_recall_pct": 2.65,
+      "ann": {
+        "recall_pct": {
+          "2": 0.1,
+          "10": 0.6,
+          "100": 2.65
+        },
+        "mrr_at_10_pct": 0.45134920634920633
+      },
+      "ann_maxsim": {
+        "recall_pct": {
+          "2": 2.4,
+          "10": 2.6,
+          "100": 2.65
+        },
+        "mrr_at_10_pct": 4.631111111111111
+      },
+      "rerank_ms": {
+        "p50": 0.6600834967684932,
+        "p95": 1.5962937519361728
+      }
+    },
+    {
+      "depth": 1000,
+      "mean_candidates": 1000,
+      "candidate_recall_pct": 11.450000000000001,
+      "ann": {
+        "recall_pct": {
+          "2": 0.1,
+          "10": 0.6,
+          "100": 2.65
+        },
+        "mrr_at_10_pct": 0.45134920634920633
+      },
+      "ann_maxsim": {
+        "recall_pct": {
+          "2": 10.05,
+          "10": 10.7,
+          "100": 11.4
+        },
+        "mrr_at_10_pct": 17.87892857142857
+      },
+      "rerank_ms": {
+        "p50": 6.021103996317834,
+        "p95": 16.469801450512023
+      }
+    }
+  ]
+}
