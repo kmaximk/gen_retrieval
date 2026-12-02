@@ -1,0 +1,114 @@
+{
+  "documents": 50000,
+  "queries": 1000,
+  "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+  "encoder_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "training": {
+    "auxiliary_queries": 848,
+    "auxiliary_pairs": 299778,
+    "self_indexing_pairs": 50000,
+    "supervised_test_query_overlap": 0,
+    "uses_test_qrels": false,
+    "batch_size": 512,
+    "hidden_size": 128,
+    "learning_rate": 0.003,
+    "token_loss": [
+      3.431679165070416,
+      3.2411761888969575,
+      3.1516704881381905,
+      3.0921580974217933,
+      3.050456646787391,
+      3.0193033152456703
+    ],
+    "seconds": 21.02137712500553,
+    "device": "cpu",
+    "seed": 42
+  },
+  "evaluation": {
+    "relevant_documents": 46,
+    "relevant_documents_seen_in_auxiliary_pairs": 9
+  },
+  "semantic_ids": {
+    "method": "residual k-means on content embeddings",
+    "vocab_sizes": [
+      128,
+      128,
+      128,
+      5
+    ],
+    "rows_needing_collision_suffix": 967
+  },
+  "generation": {
+    "decoder": "GRU",
+    "beam": 128,
+    "batch_size": 16,
+    "decode_seconds": 0.294943916000193,
+    "mean_returned": 100,
+    "example_query": "Who likes Birch Trees?",
+    "example_top_5": [
+      {
+        "doc_id": "Jaimee Regehr",
+        "sid": [
+          18,
+          7,
+          46,
+          0
+        ]
+      },
+      {
+        "doc_id": "Glenwood Burttram",
+        "sid": [
+          18,
+          49,
+          101,
+          0
+        ]
+      },
+      {
+        "doc_id": "Brittaney Albavera",
+        "sid": [
+          18,
+          118,
+          78,
+          0
+        ]
+      },
+      {
+        "doc_id": "Shirleen Kolve",
+        "sid": [
+          18,
+          41,
+          113,
+          0
+        ]
+      },
+      {
+        "doc_id": "Netta Warnken",
+        "sid": [
+          18,
+          113,
+          17,
+          0
+        ]
+      }
+    ]
+  },
+  "methods": {
+    "exact_minilm": {
+      "recall_pct": {
+        "2": 0.1,
+        "10": 0.6,
+        "100": 2.85
+      },
+      "mrr_at_10_pct": 0.45134920634920633
+    },
+    "generative_sid": {
+      "recall_pct": {
+        "2": 0.0,
+        "10": 0.0,
+        "100": 0.05
+      },
+      "mrr_at_10_pct": 0.0
+    }
+  }
+}
