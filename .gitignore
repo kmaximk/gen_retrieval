@@ -19,3 +19,4 @@ dist/
 *.safetensors
 *.faiss
 *.index
+/data/
