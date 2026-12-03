@@ -1,0 +1,11 @@
+embeddings = "data/embeddings/limit-embeddinggemma2"
+qrels = "data/limit/qrels.jsonl"
+output = "data/retrieval/limit-embeddinggemma2"
+top_k = 100
+cutoffs = [2, 10, 100]
+threads = 4
+query_batch_size = 128
+hnsw_m = 32
+ef_construction = 200
+ef_search = 128
+save_indexes = true
