@@ -4,6 +4,8 @@ __pycache__/
 build/
 dist/
 .venv/
+.venv-msmarco/
+/.cache/
 .pytest_cache/
 .ruff_cache/
 .ipynb_checkpoints/
