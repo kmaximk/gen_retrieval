@@ -11,6 +11,7 @@ from array import array
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from itertools import batched
 from pathlib import Path, PurePosixPath
 from statistics import mean
@@ -89,6 +90,61 @@ class QueryVocabularyBM25:
         return [(int(row), float(scores[row])) for row in selected[order]]
 
 
+class TorchBM25:
+    def __init__(self, model: QueryVocabularyBM25, device: str) -> None:
+        import torch
+
+        self.size = model.size
+        self.device = device
+        self.rows = torch.arange(model.size, device=device)
+        self.postings = {
+            term: (
+                torch.from_numpy(rows.astype(np.int64)).to(device),
+                torch.from_numpy(weights).to(device),
+            )
+            for term, (rows, weights) in model.postings.items()
+        }
+
+    def rank_batch(
+        self, queries: tuple[str, ...], k: int
+    ) -> list[list[tuple[int, float]]]:
+        import torch
+
+        count = min(k, self.size)
+        if not queries or count < 1:
+            return [[] for _ in queries]
+
+        scores = torch.zeros(
+            (len(queries), self.size), dtype=torch.float64, device=self.device
+        )
+        priorities = torch.zeros_like(scores, dtype=torch.int32)
+        for score, priority, query in zip(scores, priorities, queries, strict=True):
+            items = [self.postings[t] for t in tokenize(query) if t in self.postings]
+            for rows, weights in items:
+                score.index_add_(0, rows, weights)
+            for i in range(len(items) - 1, -1, -1):
+                priority.index_fill_(0, items[i][0], i)
+
+        cutoff = scores.topk(count, sorted=False).values.amin(dim=1, keepdim=True)
+        keys = priorities.to(torch.int64).mul_(self.size).add_(self.rows)
+        keys.masked_fill_(scores > cutoff, -1)
+        keys.masked_fill_(scores < cutoff, torch.iinfo(keys.dtype).max)
+        selected = keys.topk(count, largest=False, sorted=False).indices
+
+        rankings = []
+        for rows, priority, score in zip(
+            selected.cpu().numpy(),
+            priorities.gather(1, selected).cpu().numpy(),
+            scores.gather(1, selected).cpu().numpy(),
+            strict=True,
+        ):
+            order = np.lexsort((rows, priority, -score))
+            rankings.append(
+                [(int(rows[i]), float(score[i])) for i in order if score[i] > 0]
+            )
+        return rankings
+
+
 def collection_rows(path: Path) -> Iterator[tuple[int, str]]:
     with tarfile.open(path, mode="r|gz") as archive:
         for member in archive:
@@ -141,7 +197,24 @@ def save_report(report: dict[str, object], path: Path) -> None:
     print(json.dumps(report, indent=2), flush=True)
 
 
-def run_msmarco(work: Path, k1: float, b: float, threads: int) -> None:
+def run_msmarco(
+    work: Path,
+    k1: float,
+    b: float,
+    threads: int,
+    *,
+    device: str = "cpu",
+    batch_size: int = 4,
+) -> None:
+    if device == "cuda":
+        try:
+            import torch
+        except ModuleNotFoundError as error:
+            raise RuntimeError("Install PyTorch with CUDA support for this run.") from error
+        if not torch.cuda.is_available():
+            raise RuntimeError("CUDA is unavailable. Request a GPU through Slurm.")
+        print(f"GPU: {torch.cuda.get_device_name()}", flush=True)
+
     topics, gold = read_dev(work)
     corpus_ids = array("I")
 
@@ -169,29 +242,40 @@ def run_msmarco(work: Path, k1: float, b: float, threads: int) -> None:
     build_seconds = perf_counter() - start
     print(f"Index ready in {build_seconds:.1f} seconds", flush=True)
 
-    def rank(topic: tuple[str, str]) -> tuple[str, list[tuple[int, float]]]:
-        qid, query = topic
-        return qid, model.rank(query, 1000)
+    gpu = None
+    upload_seconds = 0.0
+    if device == "cuda":
+        start = perf_counter()
+        gpu = TorchBM25(model, device)
+        upload_seconds = perf_counter() - start
+        print(f"Index uploaded in {upload_seconds:.1f} seconds", flush=True)
+
+    def rankings() -> Iterator[list[tuple[int, float]]]:
+        if gpu is not None:
+            for batch in batched(topics.values(), batch_size):
+                yield from gpu.rank_batch(batch, 1000)
+        else:
+            rank = partial(model.rank, k=1000)
+            with ThreadPoolExecutor(max_workers=threads) as pool:
+                for batch in batched(topics.values(), 4 * threads):
+                    yield from pool.map(rank, batch)
 
     start = perf_counter()
-    path = work / "runs" / "project-bm25.trec"
+    run_name = "project-gpu" if gpu is not None else "project"
+    path = work / "runs" / f"{run_name}-bm25.trec"
     path.parent.mkdir(parents=True, exist_ok=True)
     staging = path.with_suffix(".part")
     ranked = []
-    with (
-        ThreadPoolExecutor(max_workers=threads) as pool,
-        staging.open("w", encoding="utf-8") as run,
-    ):
-        for batch in batched(topics.items(), 4 * threads):
-            for qid, results in pool.map(rank, batch):
-                retrieved = []
-                for position, (row, score) in enumerate(results, 1):
-                    pid = int(pids[row])
-                    retrieved.append(pid)
-                    run.write(f"{qid} Q0 {pid} {position} {score:.17g} project-bm25\n")
-                ranked.append((retrieved, gold[qid]))
-                if len(ranked) % 1000 == 0:
-                    print(f"Ranked {len(ranked):,}/{len(topics):,} queries", flush=True)
+    with staging.open("w", encoding="utf-8") as run:
+        for qid, results in zip(topics, rankings(), strict=True):
+            retrieved = []
+            for position, (row, score) in enumerate(results, 1):
+                pid = int(pids[row])
+                retrieved.append(pid)
+                run.write(f"{qid} Q0 {pid} {position} {score:.17g} {run_name}-bm25\n")
+            ranked.append((retrieved, gold[qid]))
+            if len(ranked) % 1000 == 0:
+                print(f"Ranked {len(ranked):,}/{len(topics):,} queries", flush=True)
     staging.replace(path)
     save_report(
         {
@@ -201,12 +285,17 @@ def run_msmarco(work: Path, k1: float, b: float, threads: int) -> None:
             "tokenizer": "lowercase + Unicode word regex",
             "k1": k1,
             "b": b,
-            "threads": threads,
+            "device": device,
+            **(
+                {"batch_size": batch_size, "upload_seconds": upload_seconds}
+                if gpu is not None
+                else {"threads": threads}
+            ),
             "build_seconds": build_seconds,
             "search_seconds": perf_counter() - start,
             "metrics_in_run_order": quality(ranked),
         },
-        work / "runs" / "project-metrics.json",
+        work / "runs" / f"{run_name}-metrics.json",
     )
 
 
@@ -280,6 +369,8 @@ def main() -> None:
     parser.add_argument("--limit-dir", type=Path, default=Path(".cache/limit"))
     parser.add_argument("--k1", type=float, default=1.5)
     parser.add_argument("--b", type=float, default=0.75)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument(
         "--threads", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", "2"))
     )
@@ -289,12 +380,22 @@ def main() -> None:
         or args.k1 < 0
         or not 0 <= args.b <= 1
         or args.threads < 1
+        or args.batch_size < 1
     ):
-        parser.error("Require finite k1 >= 0, 0 <= b <= 1, and positive threads.")
+        parser.error("Require finite k1 >= 0, 0 <= b <= 1, and positive threads and batch size.")
     if args.dataset == "limit":
+        if args.device != "cpu":
+            parser.error("CUDA is available for the msmarco benchmark.")
         run_limit(args.limit_dir, args.work_dir / "runs" / "limit-project.json")
     else:
-        run_msmarco(args.work_dir, args.k1, args.b, args.threads)
+        run_msmarco(
+            args.work_dir,
+            args.k1,
+            args.b,
+            args.threads,
+            device=args.device,
+            batch_size=args.batch_size,
+        )
 
 
 if __name__ == "__main__":

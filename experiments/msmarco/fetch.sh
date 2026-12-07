@@ -7,24 +7,31 @@ mkdir -p "$work"
 cd "$work"
 
 fetch() {
-    local url=$1 file=$2
+    local url=$1 file=$2 staging
     [[ -s $file ]] && return 0
-    curl -LsS --fail --retry 2 --connect-timeout 15 -o "$file.part" "$url"
-    mv -- "$file.part" "$file"
+    staging=$(mktemp "$file.part.XXXXXX")
+    if ! curl -LsS --fail --retry 2 --connect-timeout 15 -o "$staging" "$url"; then
+        rm -f -- "$staging"
+        return 1
+    fi
+    mv -- "$staging" "$file"
 }
 
 mode=${1:-all}
 case "$mode" in
-    all|reference|collection) ;;
-    *) printf 'Usage: %s [all|reference|collection]\n' "$0" >&2; exit 2 ;;
+    all|reference|collection|project) ;;
+    *) printf 'Usage: %s [all|reference|collection|project]\n' "$0" >&2; exit 2 ;;
 esac
 
-if [[ $mode == reference || $mode == all ]]; then
+if [[ $mode != collection ]]; then
     maven=https://repo.maven.apache.org/maven2/io/anserini/anserini/2.4.0
     fetch "$maven/anserini-2.4.0-fatjar.jar" anserini.jar
     base=https://raw.githubusercontent.com/castorini/eval/master
     fetch "$base/topics/topics.msmarco-passage.dev-subset.txt" topics.tsv
     fetch "$base/qrels/qrels.msmarco-passage.dev-subset.txt" qrels.tsv
+fi
+
+if [[ $mode == reference || $mode == all ]]; then
     index_root=https://huggingface.co/datasets/castorini/prebuilt-indexes-msmarco-v1/resolve/main/passage/original/lucene-inverted/tf
     archive=lucene-inverted.msmarco-v1-passage-slim.20221004.252b5e.tar.gz
     if [[ ! -s index-slim/.ready ]]; then
@@ -49,6 +56,6 @@ PY
     fi
 fi
 
-if [[ $mode == collection || $mode == all ]]; then
+if [[ $mode != reference ]]; then
     fetch https://msmarco.z22.web.core.windows.net/msmarcoranking/collection.tar.gz collection.tar.gz
 fi

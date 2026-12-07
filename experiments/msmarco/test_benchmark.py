@@ -39,3 +39,21 @@ def test_query_vocabulary_keeps_global_frequency_and_document_norm():
     assert [row for row, _ in ranking] == [0, 1]
     assert ranking[0][1] == pytest.approx(2 * model.rank("red", 1)[0][1])
     assert model.rank("blue", 1) == []
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_tensor_topk_matches_cpu_at_ties_and_with_repeated_terms(device):
+    torch = pytest.importorskip("torch")
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+
+    model = benchmark.QueryVocabularyBM25(
+        ["blue", "red", "red", "blue", "red blue green", "green"],
+        {"red", "blue", "green"},
+        k1=0,
+    )
+    search = benchmark.TorchBM25(model, device)
+    queries = ("red blue", "blue red", "red red blue", "green", "missing", "")
+
+    for k in (1, 2, 4, 1000):
+        assert search.rank_batch(queries, k) == [model.rank(q, k) for q in queries]

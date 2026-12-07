@@ -10,7 +10,7 @@ java_bin=${JAVA:-java}
 output=runs/anserini-bm25.trec
 "$java_bin" "-Xmx${JAVA_HEAP:-4g}" -cp anserini.jar io.anserini.search.SearchCollection \
     -topics topics.tsv -topicReader TsvInt -index index-slim \
-    -hits 1000 -threads "${SLURM_CPUS_PER_TASK:-4}" \
+    -hits 1000 -parallelism "${SLURM_CPUS_PER_TASK:-4}" \
     -bm25 -bm25.k1 0.82 -bm25.b 0.68 -output "$output"
 
 bash "$here/evaluate.sh" "$output" | tee runs/anserini-metrics.txt

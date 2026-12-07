@@ -13,11 +13,16 @@ case "${1:-reference}" in
         bash "$here/fetch.sh" reference
         bash "$here/reference.sh"
         ;;
-    project)
-        bash "$here/fetch.sh" all
-        .venv-msmarco/bin/python -u "$here/benchmark.py" msmarco --work-dir "$WORK_DIR"
+    project|project-gpu)
+        device=cpu
+        if [[ $1 == project-gpu ]]; then
+            device=cuda
+        fi
+        bash "$here/fetch.sh" project
+        .venv-msmarco/bin/python -u "$here/benchmark.py" msmarco \
+            --work-dir "$WORK_DIR" --device "$device" --batch-size "${BM25_BATCH_SIZE:-4}"
         cd "$WORK_DIR"
-        bash "$here/evaluate.sh" runs/project-bm25.trec | tee runs/project-trec-eval.txt
+        bash "$here/evaluate.sh" "runs/$1-bm25.trec" | tee "runs/$1-trec-eval.txt"
         ;;
-    *) printf 'Use reference or project.\n' >&2; exit 2 ;;
+    *) printf 'Use reference, project or project-gpu.\n' >&2; exit 2 ;;
 esac
