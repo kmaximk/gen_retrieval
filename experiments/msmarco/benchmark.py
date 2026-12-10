@@ -9,7 +9,7 @@ import sys
 import tarfile
 from array import array
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from itertools import batched
@@ -22,12 +22,41 @@ import numpy as np
 from numpy.typing import NDArray
 
 TOKEN = re.compile(r"\b\w+\b")
+ENGLISH_STOPWORDS = frozenset(
+    "a an and are as at be but by for if in into is it no not of on or such "
+    "that the their then there these they this to was will with".split()
+)
 MSMARCO_DOCUMENTS = 8_841_823
 MSMARCO_QUERIES = 6_980
 
 
 def tokenize(text: str) -> list[str]:
     return TOKEN.findall(text.lower())
+
+
+def tokenize_without_stopwords(text: str) -> list[str]:
+    return [word for word in tokenize(text) if word not in ENGLISH_STOPWORDS]
+
+
+def make_tokenizer(analyzer: str) -> Callable[[str], list[str]]:
+    match analyzer:
+        case "regex":
+            return tokenize
+        case "stopwords":
+            return tokenize_without_stopwords
+        case "porter":
+            try:
+                from Stemmer import Stemmer
+            except ModuleNotFoundError as error:
+                raise RuntimeError("Install PyStemmer to use the porter analyzer.") from error
+            stemmer = Stemmer("porter")
+
+            def tokenize_with_stemming(text: str) -> list[str]:
+                return stemmer.stemWords(tokenize_without_stopwords(text))
+
+            return tokenize_with_stemming
+        case _:
+            raise ValueError(f"Unknown analyzer: {analyzer}")
 
 
 class QueryVocabularyBM25:
@@ -38,13 +67,15 @@ class QueryVocabularyBM25:
         *,
         k1: float = 1.5,
         b: float = 0.75,
+        tokenizer: Callable[[str], list[str]] = tokenize,
     ) -> None:
+        self.tokenize = tokenizer
         raw: dict[str, tuple[array, array]] = defaultdict(
             lambda: (array("I"), array("I"))
         )
         lengths = array("I")
         for row, text in enumerate(texts):
-            tokens = tokenize(text)
+            tokens = self.tokenize(text)
             lengths.append(len(tokens))
             for term, count in Counter(t for t in tokens if t in query_terms).items():
                 rows, counts = raw[term]
@@ -69,7 +100,7 @@ class QueryVocabularyBM25:
             self.postings[term] = (rows, weights)
 
     def rank(self, query: str, k: int) -> list[tuple[int, float]]:
-        items = [self.postings[t] for t in tokenize(query) if t in self.postings]
+        items = [self.postings[t] for t in self.tokenize(query) if t in self.postings]
         if not items:
             return []
         scores = np.zeros(self.size, dtype=np.float64)
@@ -96,6 +127,7 @@ class TorchBM25:
 
         self.size = model.size
         self.device = device
+        self.tokenize = model.tokenize
         self.rows = torch.arange(model.size, device=device)
         self.postings = {
             term: (
@@ -119,7 +151,7 @@ class TorchBM25:
         )
         priorities = torch.zeros_like(scores, dtype=torch.int32)
         for score, priority, query in zip(scores, priorities, queries, strict=True):
-            items = [self.postings[t] for t in tokenize(query) if t in self.postings]
+            items = [self.postings[t] for t in self.tokenize(query) if t in self.postings]
             for rows, weights in items:
                 score.index_add_(0, rows, weights)
             for i in range(len(items) - 1, -1, -1):
@@ -205,7 +237,11 @@ def run_msmarco(
     *,
     device: str = "cpu",
     batch_size: int = 4,
+    analyzer: str = "regex",
+    runs_dir: Path | None = None,
 ) -> None:
+    tokenizer = make_tokenizer(analyzer)
+    runs_dir = work / "runs" if runs_dir is None else runs_dir
     if device == "cuda":
         try:
             import torch
@@ -226,9 +262,10 @@ def run_msmarco(
     start = perf_counter()
     model = QueryVocabularyBM25(
         passages(),
-        {t for text in topics.values() for t in tokenize(text)},
+        {t for text in topics.values() for t in tokenizer(text)},
         k1=k1,
         b=b,
+        tokenizer=tokenizer,
     )
     if model.size != MSMARCO_DOCUMENTS:
         raise ValueError(
@@ -262,7 +299,7 @@ def run_msmarco(
 
     start = perf_counter()
     run_name = "project-gpu" if gpu is not None else "project"
-    path = work / "runs" / f"{run_name}-bm25.trec"
+    path = runs_dir / f"{run_name}-bm25.trec"
     path.parent.mkdir(parents=True, exist_ok=True)
     staging = path.with_suffix(".part")
     ranked = []
@@ -282,7 +319,11 @@ def run_msmarco(
             "dataset": "MS MARCO Passage Ranking v1, dev-subset",
             "documents": len(pids),
             "queries": len(topics),
-            "tokenizer": "lowercase + Unicode word regex",
+            "tokenizer": {
+                "regex": "lowercase + Unicode word regex",
+                "stopwords": "lowercase + Unicode word regex + Lucene stopwords",
+                "porter": "lowercase + Unicode word regex + Lucene stopwords + Porter",
+            }[analyzer],
             "k1": k1,
             "b": b,
             "device": device,
@@ -295,7 +336,7 @@ def run_msmarco(
             "search_seconds": perf_counter() - start,
             "metrics_in_run_order": quality(ranked),
         },
-        work / "runs" / f"{run_name}-metrics.json",
+        runs_dir / f"{run_name}-metrics.json",
     )
 
 
@@ -366,11 +407,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("dataset", choices=("limit", "msmarco"))
     parser.add_argument("--work-dir", type=Path, default=Path(".cache/msmarco"))
+    parser.add_argument("--runs-dir", type=Path)
     parser.add_argument("--limit-dir", type=Path, default=Path(".cache/limit"))
     parser.add_argument("--k1", type=float, default=1.5)
     parser.add_argument("--b", type=float, default=0.75)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--analyzer", choices=("regex", "stopwords", "porter"), default="regex")
     parser.add_argument(
         "--threads", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", "2"))
     )
@@ -386,6 +429,8 @@ def main() -> None:
     if args.dataset == "limit":
         if args.device != "cpu":
             parser.error("CUDA is available for the msmarco benchmark.")
+        if args.analyzer != "regex" or args.runs_dir is not None:
+            parser.error("--analyzer and --runs-dir are available for the msmarco benchmark.")
         run_limit(args.limit_dir, args.work_dir / "runs" / "limit-project.json")
     else:
         run_msmarco(
@@ -395,6 +440,8 @@ def main() -> None:
             args.threads,
             device=args.device,
             batch_size=args.batch_size,
+            analyzer=args.analyzer,
+            runs_dir=args.runs_dir,
         )
 
 

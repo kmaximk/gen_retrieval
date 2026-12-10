@@ -26,7 +26,7 @@ esac
 if [[ $mode != collection ]]; then
     maven=https://repo.maven.apache.org/maven2/io/anserini/anserini/2.4.0
     fetch "$maven/anserini-2.4.0-fatjar.jar" anserini.jar
-    base=https://raw.githubusercontent.com/castorini/eval/master
+    base=https://raw.githubusercontent.com/castorini/eval/ed9d1c51ae652ecd86f09da18ddf77b95bf53850
     fetch "$base/topics/topics.msmarco-passage.dev-subset.txt" topics.tsv
     fetch "$base/qrels/qrels.msmarco-passage.dev-subset.txt" qrels.tsv
 fi

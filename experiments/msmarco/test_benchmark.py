@@ -4,6 +4,7 @@ import tarfile
 import pytest
 
 from experiments.msmarco import benchmark
+from experiments.msmarco.evaluate import evaluate
 
 
 def test_project_pipeline_uses_original_ids_and_trec_order(tmp_path, monkeypatch):
@@ -57,3 +58,39 @@ def test_tensor_topk_matches_cpu_at_ties_and_with_repeated_terms(device):
 
     for k in (1, 2, 4, 1000):
         assert search.rank_batch(queries, k) == [model.rank(q, k) for q in queries]
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_lucene_ranker_breaks_cutoff_ties_by_external_id(device):
+    torch = pytest.importorskip("torch")
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+    import numpy as np
+
+    from experiments.msmarco.lucene_gpu import LuceneRanker
+
+    target = torch.device(device)
+    postings = [
+        (
+            torch.tensor([0, 1, 2], dtype=torch.int32, device=target),
+            torch.tensor([2.0, 2.0, 2.0], dtype=torch.float64, device=target),
+        ),
+        (
+            torch.tensor([0], dtype=torch.int32, device=target),
+            torch.tensor([1.0], dtype=torch.float64, device=target),
+        ),
+    ]
+    ranker = LuceneRanker(np.array([2, 10, 3], dtype=np.int32), postings, target)
+    assert ranker.rank_batch([[0], [0, 1], []], 2) == [[1, 0], [0, 1], []]
+
+
+def test_evaluator_uses_scores_and_counts_missing_queries(tmp_path):
+    qrels = tmp_path / "qrels.tsv"
+    qrels.write_text("1 0 42 1\n2 0 7 1\n", encoding="utf-8")
+    run = tmp_path / "run.trec"
+    run.write_text("1 Q0 42 1 1 fixture\n1 Q0 99 2 2 fixture\n", encoding="utf-8")
+    assert evaluate(qrels, run) == {
+        "recip_rank": 0.25,
+        "recall_100": 0.5,
+        "recall_1000": 0.5,
+    }
