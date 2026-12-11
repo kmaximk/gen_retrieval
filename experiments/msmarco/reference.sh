@@ -14,4 +14,4 @@ output=$runs/anserini-bm25.trec
     -hits 1000 -parallelism "${SLURM_CPUS_PER_TASK:-4}" \
     -bm25 -bm25.k1 0.82 -bm25.b 0.68 -output "$output"
 
-bash "$here/evaluate.sh" "$output" | tee "$runs/anserini-metrics.txt"
+python3 "$here/evaluate.py" qrels.tsv "$output" | tee "$runs/anserini-metrics.txt"

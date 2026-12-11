@@ -24,14 +24,14 @@ case "$mode" in
 esac
 
 if [[ $mode != collection ]]; then
-    maven=https://repo.maven.apache.org/maven2/io/anserini/anserini/2.4.0
-    fetch "$maven/anserini-2.4.0-fatjar.jar" anserini.jar
     base=https://raw.githubusercontent.com/castorini/eval/ed9d1c51ae652ecd86f09da18ddf77b95bf53850
     fetch "$base/topics/topics.msmarco-passage.dev-subset.txt" topics.tsv
     fetch "$base/qrels/qrels.msmarco-passage.dev-subset.txt" qrels.tsv
 fi
 
 if [[ $mode == reference || $mode == all ]]; then
+    maven=https://repo.maven.apache.org/maven2/io/anserini/anserini/2.4.0
+    fetch "$maven/anserini-2.4.0-fatjar.jar" anserini.jar
     index_root=https://huggingface.co/datasets/castorini/prebuilt-indexes-msmarco-v1/resolve/main/passage/original/lucene-inverted/tf
     archive=lucene-inverted.msmarco-v1-passage-slim.20221004.252b5e.tar.gz
     if [[ ! -s index-slim/.ready ]]; then

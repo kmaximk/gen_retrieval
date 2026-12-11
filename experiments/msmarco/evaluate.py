@@ -1,9 +1,10 @@
 import argparse
+from collections.abc import Iterable, Iterator, Sequence
 from itertools import groupby
 from pathlib import Path
 
 
-def evaluate(qrels: Path, run: Path) -> dict[str, float]:
+def read_qrels(qrels: Path) -> dict[str, set[str]]:
     gold: dict[str, set[str]] = {}
     with qrels.open(encoding="utf-8") as source:
         for line in source:
@@ -13,10 +14,29 @@ def evaluate(qrels: Path, run: Path) -> dict[str, float]:
                 relevant.add(pid)
     if not gold:
         raise ValueError("The qrels file contains no queries.")
+    return gold
 
-    reciprocal_rank = 0.0
-    recall_100 = 0.0
-    recall_1000 = 0.0
+
+def mean_metrics[PassageId: (int, str)](
+    rankings: Iterable[tuple[Sequence[PassageId], set[PassageId]]],
+    queries: int,
+) -> dict[str, float]:
+    totals = {"recip_rank": 0.0, "recall_100": 0.0, "recall_1000": 0.0}
+    for pids, relevant in rankings:
+        if not relevant:
+            continue
+        totals["recip_rank"] += next(
+            (1 / rank for rank, pid in enumerate(pids[:10], 1) if pid in relevant),
+            0.0,
+        )
+        totals["recall_100"] += len(relevant.intersection(pids[:100])) / len(relevant)
+        totals["recall_1000"] += len(relevant.intersection(pids[:1000])) / len(relevant)
+    return {metric: total / queries for metric, total in totals.items()}
+
+
+def judged_rankings(
+    run: Path, gold: dict[str, set[str]]
+) -> Iterator[tuple[list[str], set[str]]]:
     seen = set()
     with run.open(encoding="utf-8") as source:
         rows = (line.split() for line in source if line.strip())
@@ -34,19 +54,18 @@ def evaluate(qrels: Path, run: Path) -> dict[str, float]:
             pids = [pid for _, pid in scores[:1000]]
             if len(set(pids)) != len(pids):
                 raise ValueError(f"Duplicate results for topic {qid}.")
-            reciprocal_rank += next(
-                (1 / rank for rank, pid in enumerate(pids[:10], 1) if pid in relevant),
-                0.0,
-            )
-            recall_100 += len(relevant.intersection(pids[:100])) / len(relevant)
-            recall_1000 += len(relevant.intersection(pids)) / len(relevant)
+            yield pids, relevant
     if not seen.intersection(gold):
         raise ValueError("The run has no queries in common with the qrels.")
-    return {
-        "recip_rank": reciprocal_rank / len(gold),
-        "recall_100": recall_100 / len(gold),
-        "recall_1000": recall_1000 / len(gold),
-    }
+
+
+def evaluate(qrels: Path, run: Path) -> dict[str, float]:
+    gold = read_qrels(qrels)
+    return mean_metrics(judged_rankings(run, gold), len(gold))
+
+
+def format_metrics(metrics: dict[str, float]) -> str:
+    return "".join(f"{metric}\tall\t{value:.4f}\n" for metric, value in metrics.items())
 
 
 def main() -> None:
@@ -54,8 +73,7 @@ def main() -> None:
     parser.add_argument("qrels", type=Path)
     parser.add_argument("run", type=Path)
     args = parser.parse_args()
-    for metric, value in evaluate(args.qrels, args.run).items():
-        print(f"{metric}\tall\t{value:.4f}")
+    print(format_metrics(evaluate(args.qrels, args.run)), end="")
 
 
 if __name__ == "__main__":

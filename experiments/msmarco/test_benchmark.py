@@ -1,9 +1,12 @@
 import io
+import json
 import tarfile
+from collections import Counter
 
 import pytest
 
 from experiments.msmarco import benchmark
+from experiments.msmarco.analyzer import make_analyzer, simple_words
 from experiments.msmarco.evaluate import evaluate
 
 
@@ -18,7 +21,8 @@ def test_project_pipeline_uses_original_ids_and_trec_order(tmp_path, monkeypatch
     (tmp_path / "topics.tsv").write_text("1\tred\n2\tgreen\n", encoding="utf-8")
     (tmp_path / "qrels.tsv").write_text("1 0 7 1\n2 0 42 1\n", encoding="utf-8")
 
-    benchmark.run_msmarco(tmp_path, 1.5, 0.75, threads=2)
+    pytest.importorskip("torch")
+    benchmark.run_msmarco(tmp_path, 0.82, 0.68, threads=2, analyzer="regex")
 
     run = (tmp_path / "runs" / "project-bm25.trec").read_text().splitlines()
     assert [line.split()[:4] for line in run] == [
@@ -26,62 +30,48 @@ def test_project_pipeline_uses_original_ids_and_trec_order(tmp_path, monkeypatch
         ["1", "Q0", "7", "2"],
         ["2", "Q0", "42", "1"],
     ]
-    assert benchmark.quality([([19, 7], {7}), ([42], {42})])["mrr@10"] == 0.75
+    report = json.loads((tmp_path / "runs" / "project-metrics.json").read_text())
+    assert report["metrics_in_run_order"]["mrr@10"] == 0.75
+    assert evaluate(tmp_path / "qrels.tsv", tmp_path / "runs" / "project-bm25.trec") == {
+        "recip_rank": 0.75,
+        "recall_100": 1.0,
+        "recall_1000": 1.0,
+    }
 
 
-def test_query_vocabulary_keeps_global_frequency_and_document_norm():
-    model = benchmark.QueryVocabularyBM25(
-        ["red red blue", "red blue blue blue", "green"],
-        {"red"},
-        k1=1.5,
-        b=0.75,
-    )
-    ranking = model.rank("red red", 2)
-    assert [row for row, _ in ranking] == [0, 1]
-    assert ranking[0][1] == pytest.approx(2 * model.rank("red", 1)[0][1])
-    assert model.rank("blue", 1) == []
+def test_english_analysis():
+    pytest.importorskip("Stemmer")
+    pytest.importorskip("regex")
+    analyze = make_analyzer("english")
+    assert analyze("The dogs’ and cat's toys cost 1,230.45 in İstanbul.") == [
+        "dog", "cat", "toi", "cost", "1,230.45", "istanbul",
+    ]
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda"])
-def test_tensor_topk_matches_cpu_at_ties_and_with_repeated_terms(device):
+def test_bm25_uses_query_counts_and_breaks_cutoff_ties_by_external_id(device):
     torch = pytest.importorskip("torch")
     if device == "cuda" and not torch.cuda.is_available():
         pytest.skip("CUDA unavailable")
+    from experiments.msmarco.bm25 import BM25Index, BM25Ranker
 
-    model = benchmark.QueryVocabularyBM25(
-        ["blue", "red", "red", "blue", "red blue green", "green"],
-        {"red", "blue", "green"},
+    queries = [
+        Counter({"red": 1}),
+        Counter({"red": 1, "blue": 1}),
+        Counter({"red": 2}),
+        Counter(),
+    ]
+    index = BM25Index.build(
+        [(2, "red blue"), (10, "red"), (3, "red")],
+        queries,
+        simple_words,
         k1=0,
     )
-    search = benchmark.TorchBM25(model, device)
-    queries = ("red blue", "blue red", "red red blue", "green", "missing", "")
-
-    for k in (1, 2, 4, 1000):
-        assert search.rank_batch(queries, k) == [model.rank(q, k) for q in queries]
-
-
-@pytest.mark.parametrize("device", ["cpu", "cuda"])
-def test_lucene_ranker_breaks_cutoff_ties_by_external_id(device):
-    torch = pytest.importorskip("torch")
-    if device == "cuda" and not torch.cuda.is_available():
-        pytest.skip("CUDA unavailable")
-    import numpy as np
-
-    from experiments.msmarco.lucene_gpu import LuceneRanker
-
-    target = torch.device(device)
-    postings = [
-        (
-            torch.tensor([0, 1, 2], dtype=torch.int32, device=target),
-            torch.tensor([2.0, 2.0, 2.0], dtype=torch.float64, device=target),
-        ),
-        (
-            torch.tensor([0], dtype=torch.int32, device=target),
-            torch.tensor([1.0], dtype=torch.float64, device=target),
-        ),
-    ]
-    ranker = LuceneRanker(np.array([2, 10, 3], dtype=np.int32), postings, target)
-    assert ranker.rank_batch([[0], [0, 1], []], 2) == [[1, 0], [0, 1], []]
+    ranker = BM25Ranker(index, torch.device(device))
+    assert ranker.rank_batch(queries, 2) == [[1, 0], [0, 1], [1, 0], []]
+    assert index.postings["red", 2][1].tolist() == pytest.approx(
+        2 * index.postings["red", 1][1]
+    )
 
 
 def test_evaluator_uses_scores_and_counts_missing_queries(tmp_path):
