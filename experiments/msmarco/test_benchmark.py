@@ -10,6 +10,26 @@ from experiments.msmarco.analyzer import make_analyzer, simple_words
 from experiments.msmarco.evaluate import evaluate
 
 
+def test_limit_cli_uses_the_limit_experiment(tmp_path, monkeypatch):
+    pytest.importorskip("numpy")
+    from experiments.limit import benchmark as limit_benchmark
+
+    data = tmp_path / "data"
+    report = tmp_path / "runs" / "limit-project.json"
+    monkeypatch.setattr(limit_benchmark, "run_limit", lambda path: {"data": str(path)})
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "benchmark", "limit", "--limit-dir", str(data),
+            "--work-dir", str(tmp_path), "--analyzer", "regex",
+        ],
+    )
+
+    benchmark.main()
+
+    assert json.loads(report.read_text(encoding="utf-8")) == {"data": str(data)}
+
+
 def test_project_pipeline_uses_original_ids_and_trec_order(tmp_path, monkeypatch):
     monkeypatch.setattr(benchmark, "MSMARCO_DOCUMENTS", 3)
     monkeypatch.setattr(benchmark, "MSMARCO_QUERIES", 2)

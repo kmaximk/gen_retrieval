@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from numpy.typing import NDArray
 
-from .analyzer import simple_words as tokenize
+from experiments.msmarco.analyzer import simple_words as tokenize
 
 LIMIT_BASELINE = "790033eaace682ae27af6246cd0d6ceaa29b138c"
 

@@ -188,7 +188,7 @@ def main() -> None:
         case "limit":
             if args.device != "cpu" or args.analyzer not in (None, "regex") or args.runs_dir:
                 parser.error("LIMIT uses the original CPU BM25 and regex tokenizer.")
-            from .limit import run_limit
+            from experiments.limit.benchmark import run_limit
 
             save_report(run_limit(args.limit_dir), args.work_dir / "runs" / "limit-project.json")
         case "msmarco":
