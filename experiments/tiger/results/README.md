@@ -2,6 +2,10 @@
 
 ## TIGER
 
+**[Qwen3-0.6B run status, 23 December 2026](2026-12-23-qwen-status.md)** ·
+Passage pilot completed; full Passage training stopped during checkpoint save;
+ORCAS embedding stage failed. No Qwen retrieval comparisons are complete.
+
 **[MS MARCO Passage, 16 декабря 2026](2026-12-16/passage.md)** ·
 [18 вариантов на dev.small](2026-12-16/passage-dev.tsv) ·
 [Кривые обучения](2026-12-16/passage-validation.tsv)
